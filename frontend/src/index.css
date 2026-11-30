@@ -487,6 +487,26 @@ h4 { font-size: 1.1rem; }
   }
 }
 
+/* Responsive Split Layout for Rate Calculator */
+.calculator-split-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 992px) {
+  .calculator-split-grid {
+    grid-template-columns: 1.35fr 1fr;
+    gap: 2rem;
+  }
+
+  .calculator-summary-sticky {
+    position: sticky;
+    top: 2rem;
+  }
+}
+
 /* Cart Item Responsive Layout */
 .cart-item-card {
   display: flex;
