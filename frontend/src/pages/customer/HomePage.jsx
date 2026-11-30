@@ -115,7 +115,7 @@ export default function HomePage() {
                 width: '100%'
               }}>
                 <img
-                  src="https://images.unsplash.com/photo-1599940824399-b87987ceb72a?auto=format&fit=crop&w=800&q=80"
+                  src="/hero-pepper.jpg"
                   alt="Fresh Black Peppercorns from farm"
                   style={{ width: '100%', height: '360px', objectFit: 'cover', display: 'block' }}
                 />
