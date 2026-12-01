@@ -41,11 +41,19 @@ export async function initDb() {
       price_per_kg DOUBLE PRECISION NOT NULL CHECK(price_per_kg > 0),
       stock_grams INTEGER NOT NULL CHECK(stock_grams >= 0),
       min_order_grams INTEGER NOT NULL DEFAULT 100 CHECK(min_order_grams > 0),
+      selling_mode TEXT NOT NULL DEFAULT 'CUSTOM_WEIGHT' CHECK(selling_mode IN ('CUSTOM_WEIGHT', 'PACKET')),
+      packet_weight_grams INTEGER,
+      packet_price DOUBLE PRECISION,
       is_available INTEGER NOT NULL DEFAULT 1 CHECK(is_available IN (0, 1)),
       is_deleted INTEGER NOT NULL DEFAULT 0 CHECK(is_deleted IN (0, 1)),
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    -- Idempotent migrations for existing products tables
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS selling_mode TEXT NOT NULL DEFAULT 'CUSTOM_WEIGHT';
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS packet_weight_grams INTEGER;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS packet_price DOUBLE PRECISION;
 
     CREATE INDEX IF NOT EXISTS idx_products_available ON products(is_available, is_deleted);
     CREATE INDEX IF NOT EXISTS idx_products_slug ON products(slug);

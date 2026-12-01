@@ -13,7 +13,7 @@ export default function AdminProductsPage() {
 
   // Quick stock edit modal state
   const [editingStockProduct, setEditingStockProduct] = useState(null);
-  const [newStockKg, setNewStockKg] = useState('');
+  const [newStockValue, setNewStockValue] = useState('');
   const [stockUpdating, setStockUpdating] = useState(false);
 
   const loadProducts = async () => {
@@ -47,7 +47,11 @@ export default function AdminProductsPage() {
 
   const handleOpenStockModal = (product) => {
     setEditingStockProduct(product);
-    setNewStockKg((product.stock_grams / 1000).toString());
+    if (product.selling_mode === 'PACKET' && product.packet_weight_grams > 0) {
+      setNewStockValue(Math.floor(product.stock_grams / product.packet_weight_grams).toString());
+    } else {
+      setNewStockValue((product.stock_grams / 1000).toString());
+    }
   };
 
   const handleSaveStock = async (e) => {
@@ -56,7 +60,11 @@ export default function AdminProductsPage() {
 
     setStockUpdating(true);
     try {
-      const grams = Math.round(Number(newStockKg) * 1000);
+      const isPacket = editingStockProduct.selling_mode === 'PACKET' && editingStockProduct.packet_weight_grams > 0;
+      const grams = isPacket
+        ? Math.max(0, parseInt(newStockValue, 10) || 0) * editingStockProduct.packet_weight_grams
+        : Math.round(Number(newStockValue) * 1000);
+
       await api.patch(`/admin/products/${editingStockProduct.id}/stock`, {
         stockGrams: grams,
         isAvailable: grams > 0
@@ -144,8 +152,15 @@ export default function AdminProductsPage() {
                 </tr>
               ) : (
                 filteredProducts.map((product) => {
-                  const isOutOfStock = product.stock_grams <= 0;
-                  const isLow = product.stock_grams < 5000 && !isOutOfStock;
+                  const isPacket = product.selling_mode === 'PACKET' && product.packet_weight_grams > 0;
+                  const packetsInStock = isPacket ? Math.floor(product.stock_grams / product.packet_weight_grams) : 0;
+                  const packetPrice = isPacket
+                    ? (product.packet_price || calculatePrice(product.price_per_kg, product.packet_weight_grams))
+                    : 0;
+                  const isOutOfStock = isPacket ? packetsInStock <= 0 : product.stock_grams <= 0;
+                  const isLow = isPacket
+                    ? packetsInStock > 0 && packetsInStock <= 5
+                    : product.stock_grams < 5000 && !isOutOfStock;
 
                   return (
                     <tr key={product.id}>
@@ -162,7 +177,21 @@ export default function AdminProductsPage() {
                           />
                           <div>
                             <div style={{ fontWeight: 600, color: 'var(--green-900)' }}>{product.name}</div>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--earth-500)' }}>{product.variety}</div>
+                            <div className="flex flex-wrap items-center gap-2" style={{ marginTop: '2px' }}>
+                              <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)' }}>{product.variety}</span>
+                              {isPacket && (
+                                <span style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  backgroundColor: '#dcfce7',
+                                  color: 'var(--green-900)',
+                                  padding: '1px 6px',
+                                  borderRadius: '4px'
+                                }}>
+                                  {formatWeight(product.packet_weight_grams)} Packet
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -170,12 +199,25 @@ export default function AdminProductsPage() {
                       <td>{product.category_name || 'General'}</td>
 
                       <td>
-                        <div style={{ fontWeight: 700, color: 'var(--green-900)' }}>
-                          {formatCurrency(product.price_per_kg)} <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--earth-500)' }}>/ 1 kg</span>
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)', marginTop: '2px' }}>
-                          250g: {formatCurrency(calculatePrice(product.price_per_kg, 250))} • ½ kg: {formatCurrency(calculatePrice(product.price_per_kg, 500))}
-                        </div>
+                        {isPacket ? (
+                          <>
+                            <div style={{ fontWeight: 700, color: 'var(--green-900)' }}>
+                              {formatCurrency(packetPrice)} <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--earth-500)' }}>/ {formatWeight(product.packet_weight_grams)} packet</span>
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)', marginTop: '2px' }}>
+                              Fixed Pack • {formatCurrency(product.price_per_kg)}/kg eq.
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div style={{ fontWeight: 700, color: 'var(--green-900)' }}>
+                              {formatCurrency(product.price_per_kg)} <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--earth-500)' }}>/ 1 kg</span>
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)', marginTop: '2px' }}>
+                              250g: {formatCurrency(calculatePrice(product.price_per_kg, 250))} • ½ kg: {formatCurrency(calculatePrice(product.price_per_kg, 500))}
+                            </div>
+                          </>
+                        )}
                       </td>
 
                       {/* Stock with quick modal trigger */}
@@ -190,7 +232,9 @@ export default function AdminProductsPage() {
                           }}
                           title="Click to quickly adjust stock"
                         >
-                          {formatWeight(product.stock_grams)} ✏️
+                          {isPacket
+                            ? `${packetsInStock} ${packetsInStock === 1 ? 'packet' : 'packets'} (${formatWeight(product.stock_grams)}) ✏️`
+                            : `${formatWeight(product.stock_grams)} ✏️`}
                         </button>
                       </td>
 
@@ -267,24 +311,47 @@ export default function AdminProductsPage() {
             </p>
 
             <form onSubmit={handleSaveStock}>
-              <div className="form-group">
-                <label className="form-label" htmlFor="newStock">
-                  Available Quantity in Kilograms (Kg)
-                </label>
-                <input
-                  id="newStock"
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  required
-                  className="form-input"
-                  value={newStockKg}
-                  onChange={(e) => setNewStockKg(e.target.value)}
-                />
-                <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)', marginTop: '4px' }}>
-                  {Number(newStockKg) > 0 ? `= ${(Number(newStockKg) * 1000).toLocaleString()} base grams` : '0 grams'}
-                </span>
-              </div>
+              {editingStockProduct.selling_mode === 'PACKET' && editingStockProduct.packet_weight_grams > 0 ? (
+                <div className="form-group">
+                  <label className="form-label" htmlFor="newStock">
+                    Available Number of Packets ({formatWeight(editingStockProduct.packet_weight_grams)} each)
+                  </label>
+                  <input
+                    id="newStock"
+                    type="number"
+                    step="1"
+                    min="0"
+                    required
+                    className="form-input"
+                    value={newStockValue}
+                    onChange={(e) => setNewStockValue(e.target.value)}
+                  />
+                  <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)', marginTop: '4px', display: 'block' }}>
+                    {parseInt(newStockValue, 10) > 0
+                      ? `= ${parseInt(newStockValue, 10)} packets × ${formatWeight(editingStockProduct.packet_weight_grams)} = ${formatWeight(parseInt(newStockValue, 10) * editingStockProduct.packet_weight_grams)}`
+                      : '0 packets (Out of Stock)'}
+                  </span>
+                </div>
+              ) : (
+                <div className="form-group">
+                  <label className="form-label" htmlFor="newStock">
+                    Available Quantity in Kilograms (Kg)
+                  </label>
+                  <input
+                    id="newStock"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    required
+                    className="form-input"
+                    value={newStockValue}
+                    onChange={(e) => setNewStockValue(e.target.value)}
+                  />
+                  <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)', marginTop: '4px', display: 'block' }}>
+                    {Number(newStockValue) > 0 ? `= ${(Number(newStockValue) * 1000).toLocaleString()} base grams` : '0 grams'}
+                  </span>
+                </div>
+              )}
 
               <div className="flex justify-end gap-3" style={{ marginTop: '1.5rem' }}>
                 <button

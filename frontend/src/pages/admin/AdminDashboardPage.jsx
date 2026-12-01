@@ -218,28 +218,41 @@ export default function AdminDashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {stockAlerts.map((prod) => (
-                  <tr key={prod.id}>
-                    <td>
-                      <div style={{ fontWeight: 600, color: 'var(--earth-900)' }}>{prod.name}</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--earth-500)' }}>{prod.variety}</div>
-                    </td>
-                    <td>
-                      <span style={{
-                        fontWeight: 700,
-                        color: prod.stock_grams < 5000 ? 'var(--spice-red)' : 'var(--green-800)'
-                      }}>
-                        {formatWeight(prod.stock_grams)}
-                      </span>
-                    </td>
-                    <td>{formatCurrency(prod.price_per_kg)}</td>
-                    <td>
-                      <Link to={`/admin/products/edit/${prod.id}`} className="btn btn-outline btn-sm">
-                        Edit
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                {stockAlerts.map((prod) => {
+                  const isPacket = prod.selling_mode === 'PACKET' && prod.packet_weight_grams > 0;
+                  const pkts = isPacket ? Math.floor(prod.stock_grams / prod.packet_weight_grams) : 0;
+                  const pktPrice = isPacket ? (prod.packet_price || (prod.price_per_kg * prod.packet_weight_grams) / 1000) : 0;
+
+                  return (
+                    <tr key={prod.id}>
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--earth-900)' }}>{prod.name}</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--earth-500)' }}>
+                          {prod.variety}
+                          {isPacket && ` • ${formatWeight(prod.packet_weight_grams)} Packet`}
+                        </div>
+                      </td>
+                      <td>
+                        <span style={{
+                          fontWeight: 700,
+                          color: (isPacket ? pkts <= 5 : prod.stock_grams < 5000) ? 'var(--spice-red)' : 'var(--green-800)'
+                        }}>
+                          {isPacket ? `${pkts} pkts (${formatWeight(prod.stock_grams)})` : formatWeight(prod.stock_grams)}
+                        </span>
+                      </td>
+                      <td>
+                        {isPacket
+                          ? `${formatCurrency(pktPrice)} / pkt`
+                          : formatCurrency(prod.price_per_kg)}
+                      </td>
+                      <td>
+                        <Link to={`/admin/products/edit/${prod.id}`} className="btn btn-outline btn-sm">
+                          Edit
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -178,19 +178,26 @@ export default function AdminOrderDetailPage() {
               </tr>
             </thead>
             <tbody>
-              {order.items?.map((item) => (
-                <tr key={item.id}>
-                  <td style={{ fontWeight: 600 }}>{item.product_name_snapshot}</td>
-                  <td style={{ color: 'var(--earth-600)' }}>{item.variety || 'Estate Grade'}</td>
-                  <td>{formatCurrency(item.price_per_kg_snapshot)} / kg</td>
-                  <td style={{ fontWeight: 700, color: 'var(--green-800)' }}>
-                    {formatWeight(item.quantity_grams)}
-                  </td>
-                  <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                    {formatCurrency(item.item_subtotal)}
-                  </td>
-                </tr>
-              ))}
+              {order.items?.map((item) => {
+                const isPacket = item.selling_mode === 'PACKET' && item.packet_weight_grams > 0;
+                const packetsCount = isPacket ? Math.round(item.quantity_grams / item.packet_weight_grams) : 0;
+
+                return (
+                  <tr key={item.id}>
+                    <td style={{ fontWeight: 600 }}>{item.product_name_snapshot}</td>
+                    <td style={{ color: 'var(--earth-600)' }}>{item.variety || 'Estate Grade'}</td>
+                    <td>{formatCurrency(item.price_per_kg_snapshot)} / kg</td>
+                    <td style={{ fontWeight: 700, color: 'var(--green-800)' }}>
+                      {isPacket
+                        ? `${packetsCount} × ${formatWeight(item.packet_weight_grams)} (${formatWeight(item.quantity_grams)})`
+                        : formatWeight(item.quantity_grams)}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                      {formatCurrency(item.item_subtotal)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

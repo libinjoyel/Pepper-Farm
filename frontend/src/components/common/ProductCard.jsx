@@ -5,8 +5,16 @@ import { useCart } from '../../context/CartContext.jsx';
 
 export default function ProductCard({ product }) {
   const { openCalculator } = useCart();
-  const isOutOfStock = product.stock_grams <= 0;
-  const isLowStock = product.stock_grams > 0 && product.stock_grams < 5000;
+  const isPacket = product.selling_mode === 'PACKET' && product.packet_weight_grams > 0;
+  const packetsLeft = isPacket ? Math.floor(product.stock_grams / product.packet_weight_grams) : 0;
+  const packetPrice = isPacket
+    ? (product.packet_price || calculatePrice(product.price_per_kg, product.packet_weight_grams))
+    : 0;
+
+  const isOutOfStock = isPacket ? packetsLeft <= 0 : product.stock_grams <= 0;
+  const isLowStock = isPacket
+    ? packetsLeft > 0 && packetsLeft <= 10
+    : product.stock_grams > 0 && product.stock_grams < 5000;
 
   const price250g = calculatePrice(product.price_per_kg, 250);
   const price500g = calculatePrice(product.price_per_kg, 500);
@@ -32,15 +40,24 @@ export default function ProductCard({ product }) {
           />
 
           {/* Floating Variety / Stock Badge */}
-          <div style={{ position: 'absolute', top: '10px', left: '10px' }}>
+          <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
             <span className="badge badge-neutral" style={{ backgroundColor: 'rgba(255, 255, 255, 0.95)', boxShadow: 'var(--shadow-sm)' }}>
               {product.variety}
             </span>
+            {isPacket && (
+              <span className="badge badge-success" style={{ backgroundColor: 'rgba(220, 252, 231, 0.96)', color: 'var(--green-900)', boxShadow: 'var(--shadow-sm)' }}>
+                {formatWeight(product.packet_weight_grams)} Pack
+              </span>
+            )}
           </div>
 
           <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
             {isOutOfStock ? (
               <span className="badge badge-danger">Out of Stock</span>
+            ) : isPacket ? (
+              <span className={`badge ${packetsLeft <= 5 ? 'badge-warning' : 'badge-success'}`}>
+                {packetsLeft} {packetsLeft === 1 ? 'packet' : 'packets'} left
+              </span>
             ) : isLowStock ? (
               <span className="badge badge-warning">Only {formatWeight(product.stock_grams)} left</span>
             ) : (
@@ -69,54 +86,89 @@ export default function ProductCard({ product }) {
             {product.description}
           </p>
 
-          {/* Pricing & Automatic Grams Breakdown */}
-          <div style={{ marginTop: 'auto', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
-            <div className="flex items-baseline justify-between">
-              <div>
-                <span style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--green-900)' }}>
-                  {formatCurrency(product.price_per_kg)}
-                </span>
-                <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)', marginLeft: '4px' }}>
-                  / 1 kg
-                </span>
+          {/* Pricing Breakdown */}
+          {isPacket ? (
+            <div style={{ marginTop: 'auto', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--green-900)' }}>
+                    {formatCurrency(packetPrice)}
+                  </span>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--earth-600)', marginLeft: '4px', fontWeight: 600 }}>
+                    / {formatWeight(product.packet_weight_grams)} packet
+                  </span>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => openCalculator(product)}
-                className="btn btn-outline btn-sm"
-                style={{
-                  padding: '0.25rem 0.5rem',
-                  fontSize: '0.75rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  color: 'var(--green-800)',
-                  borderColor: 'var(--green-600)'
-                }}
-                title="Calculate price for custom grams"
-              >
-                <Calculator size={13} />
-                <span>Rate Calc</span>
-              </button>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                marginTop: '0.5rem',
+                fontSize: '0.78rem',
+                backgroundColor: '#f0fdf4',
+                padding: '0.4rem 0.65rem',
+                borderRadius: 'var(--radius-sm)',
+                color: 'var(--green-900)'
+              }}>
+                <span>
+                  {isOutOfStock
+                    ? 'Currently sold out'
+                    : <>Buy <strong>1 to {packetsLeft} {packetsLeft === 1 ? 'packet' : 'packets'}</strong></>}
+                </span>
+                <span style={{ color: 'var(--green-800)', fontWeight: 700 }}>Fixed Pack</span>
+              </div>
             </div>
+          ) : (
+            <div style={{ marginTop: 'auto', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <span style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--green-900)' }}>
+                    {formatCurrency(product.price_per_kg)}
+                  </span>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)', marginLeft: '4px' }}>
+                    / 1 kg
+                  </span>
+                </div>
 
-            {/* Quick 250g / 500g auto calculation display */}
-            <div style={{
-              display: 'flex',
-              gap: '0.5rem',
-              marginTop: '0.5rem',
-              fontSize: '0.75rem',
-              backgroundColor: '#f0fdf4',
-              padding: '0.35rem 0.6rem',
-              borderRadius: 'var(--radius-sm)',
-              color: 'var(--green-900)'
-            }}>
-              <span><strong>250g:</strong> {formatCurrency(price250g)}</span>
-              <span>•</span>
-              <span><strong>Half kg (500g):</strong> {formatCurrency(price500g)}</span>
+                <button
+                  type="button"
+                  onClick={() => openCalculator(product)}
+                  className="btn btn-outline btn-sm"
+                  style={{
+                    padding: '0.25rem 0.5rem',
+                    fontSize: '0.75rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    color: 'var(--green-800)',
+                    borderColor: 'var(--green-600)'
+                  }}
+                  title="Calculate price for custom grams"
+                >
+                  <Calculator size={13} />
+                  <span>Rate Calc</span>
+                </button>
+              </div>
+
+              {/* Quick 250g / 500g auto calculation display */}
+              <div style={{
+                display: 'flex',
+                gap: '0.5rem',
+                marginTop: '0.5rem',
+                fontSize: '0.75rem',
+                backgroundColor: '#f0fdf4',
+                padding: '0.35rem 0.6rem',
+                borderRadius: 'var(--radius-sm)',
+                color: 'var(--green-900)'
+              }}>
+                <span><strong>250g:</strong> {formatCurrency(price250g)}</span>
+                <span>•</span>
+                <span><strong>Half kg (500g):</strong> {formatCurrency(price500g)}</span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Action Button */}
           <Link
@@ -124,7 +176,7 @@ export default function ProductCard({ product }) {
             className={`btn ${isOutOfStock ? 'btn-outline' : 'btn-primary'}`}
             style={{ width: '100%', marginTop: '0.5rem' }}
           >
-            {isOutOfStock ? 'View Details' : 'Choose Grams & Buy'}
+            {isOutOfStock ? 'View Details' : isPacket ? 'Choose Packets & Buy' : 'Choose Grams & Buy'}
           </Link>
         </div>
       </div>

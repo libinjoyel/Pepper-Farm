@@ -25,7 +25,8 @@ export const getDashboardStats = async (req, res, next) => {
 
     // 4. Products with stock levels
     const stockAlerts = await db.all(`
-      SELECT id, name, variety, stock_grams, price_per_kg, is_available
+      SELECT id, name, variety, stock_grams, price_per_kg, is_available,
+             selling_mode, packet_weight_grams, packet_price
       FROM products
       WHERE is_deleted = 0
       ORDER BY stock_grams ASC
@@ -88,11 +89,22 @@ export const createProduct = async (req, res, next) => {
       description,
       variety,
       imageUrl,
+      sellingMode = 'CUSTOM_WEIGHT',
+      packetWeightGrams,
+      packetPrice,
       pricePerKg,
       stockGrams,
       minOrderGrams,
       isAvailable
     } = req.body;
+
+    const isPacket = sellingMode === 'PACKET';
+    const normalizedPacketWeight = isPacket ? packetWeightGrams : null;
+    const normalizedPacketPrice = isPacket ? packetPrice : null;
+    const effectivePricePerKg = isPacket
+      ? Math.round(((packetPrice / packetWeightGrams) * 1000) * 100) / 100
+      : pricePerKg;
+    const effectiveMinOrder = isPacket ? packetWeightGrams : (minOrderGrams || 100);
 
     const slug = name
       .toLowerCase()
@@ -107,9 +119,9 @@ export const createProduct = async (req, res, next) => {
     await db.run(
       `INSERT INTO products (
         id, category_id, name, slug, description, variety, image_url,
-        price_per_kg, stock_grams, min_order_grams, is_available, is_deleted,
-        created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        price_per_kg, stock_grams, min_order_grams, selling_mode, packet_weight_grams, packet_price,
+        is_available, is_deleted, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       [
         id,
         categoryId,
@@ -118,9 +130,12 @@ export const createProduct = async (req, res, next) => {
         description,
         variety,
         imageUrl,
-        pricePerKg,
+        effectivePricePerKg,
         stockGrams,
-        minOrderGrams || 100,
+        effectiveMinOrder,
+        sellingMode,
+        normalizedPacketWeight,
+        normalizedPacketPrice,
         isAvailable ? 1 : 0,
         now,
         now
@@ -148,6 +163,9 @@ export const updateProduct = async (req, res, next) => {
       description,
       variety,
       imageUrl,
+      sellingMode = 'CUSTOM_WEIGHT',
+      packetWeightGrams,
+      packetPrice,
       pricePerKg,
       stockGrams,
       minOrderGrams,
@@ -162,6 +180,14 @@ export const updateProduct = async (req, res, next) => {
       });
     }
 
+    const isPacket = sellingMode === 'PACKET';
+    const normalizedPacketWeight = isPacket ? packetWeightGrams : null;
+    const normalizedPacketPrice = isPacket ? packetPrice : null;
+    const effectivePricePerKg = isPacket
+      ? Math.round(((packetPrice / packetWeightGrams) * 1000) * 100) / 100
+      : pricePerKg;
+    const effectiveMinOrder = isPacket ? packetWeightGrams : (minOrderGrams || 100);
+
     const now = new Date().toISOString();
 
     await db.run(
@@ -174,6 +200,9 @@ export const updateProduct = async (req, res, next) => {
         price_per_kg = ?,
         stock_grams = ?,
         min_order_grams = ?,
+        selling_mode = ?,
+        packet_weight_grams = ?,
+        packet_price = ?,
         is_available = ?,
         updated_at = ?
        WHERE id = ?`,
@@ -183,9 +212,12 @@ export const updateProduct = async (req, res, next) => {
         description,
         variety,
         imageUrl,
-        pricePerKg,
+        effectivePricePerKg,
         stockGrams,
-        minOrderGrams || 100,
+        effectiveMinOrder,
+        sellingMode,
+        normalizedPacketWeight,
+        normalizedPacketPrice,
         isAvailable ? 1 : 0,
         now,
         id
@@ -317,7 +349,7 @@ export const getOrderById = async (req, res, next) => {
     }
 
     order.items = await db.all(
-      `SELECT oi.*, p.image_url, p.variety
+      `SELECT oi.*, p.image_url, p.variety, p.selling_mode, p.packet_weight_grams
        FROM order_items oi
        LEFT JOIN products p ON oi.product_id = p.id
        WHERE oi.order_id = ?`,

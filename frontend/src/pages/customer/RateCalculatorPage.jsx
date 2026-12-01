@@ -22,7 +22,8 @@ export default function RateCalculatorPage() {
       try {
         const res = await api.get('/products');
         if (res.success && res.data?.products && res.data.products.length > 0) {
-          setProducts(res.data.products);
+          const customProducts = res.data.products.filter((p) => p.selling_mode !== 'PACKET');
+          setProducts(customProducts);
         }
       } catch (err) {
         console.error('Failed to load products for calculator', err);

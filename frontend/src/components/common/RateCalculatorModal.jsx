@@ -26,10 +26,11 @@ export default function RateCalculatorModal({ isOpen, onClose, initialProduct = 
       try {
         const res = await api.get('/products');
         if (res.success && res.data?.products) {
-          setProducts(res.data.products);
-          if (!selectedProduct && res.data.products.length > 0) {
-            setSelectedProduct(res.data.products[0]);
-            setCustomRate(res.data.products[0].price_per_kg);
+          const customProducts = res.data.products.filter((p) => p.selling_mode !== 'PACKET');
+          setProducts(customProducts);
+          if (!selectedProduct && customProducts.length > 0) {
+            setSelectedProduct(customProducts[0]);
+            setCustomRate(customProducts[0].price_per_kg);
           }
         }
       } catch (err) {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ShoppingBag, CheckCircle, ShieldCheck, Truck, Leaf, AlertCircle, Calculator } from 'lucide-react';
+import { ArrowLeft, ShoppingBag, CheckCircle, ShieldCheck, Truck, Leaf, AlertCircle, Package, Minus, Plus } from 'lucide-react';
 import api from '../../services/api.js';
 import { useCart } from '../../context/CartContext.jsx';
 import QuantitySelector from '../../components/common/QuantitySelector.jsx';
@@ -16,6 +16,7 @@ export default function ProductDetailPage() {
   const [error, setError] = useState(null);
 
   const [selectedGrams, setSelectedGrams] = useState(500);
+  const [selectedPackets, setSelectedPackets] = useState(1);
   const [addedToast, setAddedToast] = useState(false);
 
   useEffect(() => {
@@ -25,9 +26,17 @@ export default function ProductDetailPage() {
       try {
         const res = await api.get(`/products/${id}`);
         if (res.success && res.data?.product) {
-          setProduct(res.data.product);
-          // Default initial selection: 500g (half kg), or available stock if less
-          setSelectedGrams(Math.min(500, res.data.product.stock_grams));
+          const prod = res.data.product;
+          setProduct(prod);
+          if (prod.selling_mode === 'PACKET' && prod.packet_weight_grams > 0) {
+            const availPackets = Math.floor(prod.stock_grams / prod.packet_weight_grams);
+            const initialPkts = availPackets > 0 ? 1 : 0;
+            setSelectedPackets(initialPkts);
+            setSelectedGrams(initialPkts * prod.packet_weight_grams);
+          } else {
+            // Default initial selection: 500g (half kg), or available stock if less
+            setSelectedGrams(Math.min(500, prod.stock_grams));
+          }
         }
       } catch (err) {
         setError(err.message || 'Product not found or unavailable.');
@@ -37,6 +46,14 @@ export default function ProductDetailPage() {
     }
     loadProduct();
   }, [id]);
+
+  const handlePacketCountChange = (newCount) => {
+    if (!product || !product.packet_weight_grams) return;
+    const maxPackets = Math.floor(product.stock_grams / product.packet_weight_grams);
+    const clamped = Math.max(1, Math.min(newCount, maxPackets));
+    setSelectedPackets(clamped);
+    setSelectedGrams(clamped * product.packet_weight_grams);
+  };
 
   const handleAddToCart = () => {
     if (!product || product.stock_grams <= 0) return;
@@ -68,8 +85,15 @@ export default function ProductDetailPage() {
     );
   }
 
-  const isOutOfStock = product.stock_grams <= 0;
-  const currentPrice = calculatePrice(product.price_per_kg, selectedGrams);
+  const isPacket = product.selling_mode === 'PACKET' && product.packet_weight_grams > 0;
+  const availablePackets = isPacket ? Math.floor(product.stock_grams / product.packet_weight_grams) : 0;
+  const packetPrice = isPacket
+    ? (product.packet_price || calculatePrice(product.price_per_kg, product.packet_weight_grams))
+    : 0;
+  const isOutOfStock = isPacket ? availablePackets <= 0 : product.stock_grams <= 0;
+  const currentPrice = isPacket
+    ? Math.round((packetPrice * selectedPackets) * 100) / 100
+    : calculatePrice(product.price_per_kg, selectedGrams);
 
   return (
     <div style={{ padding: '2.5rem 0 5rem' }}>
@@ -87,7 +111,11 @@ export default function ProductDetailPage() {
           <div className="alert alert-success" style={{ animation: 'fadeIn 0.2s ease', position: 'sticky', top: '80px', zIndex: 40 }}>
             <CheckCircle size={20} color="var(--green-700)" />
             <div style={{ flex: 1 }}>
-              <strong>Added {formatWeight(selectedGrams)} of {product.name} ({formatCurrency(currentPrice)}) to your cart!</strong>
+              <strong>
+                {isPacket
+                  ? `Added ${selectedPackets} × ${formatWeight(product.packet_weight_grams)} ${selectedPackets === 1 ? 'packet' : 'packets'} of ${product.name} (${formatCurrency(currentPrice)}) to your cart!`
+                  : `Added ${formatWeight(selectedGrams)} of ${product.name} (${formatCurrency(currentPrice)}) to your cart!`}
+              </strong>
             </div>
             <div className="flex gap-2">
               <Link to="/cart" className="btn btn-primary btn-sm">
@@ -155,46 +183,187 @@ export default function ProductDetailPage() {
                 </p>
               </div>
 
-              {/* Price per Kg and Rate Notice */}
-              <div style={{
-                padding: '0.85rem 1rem',
-                backgroundColor: '#f0fdf4',
-                border: '1px solid #bbf7d0',
-                borderRadius: 'var(--radius-md)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '0.5rem'
-              }}>
-                <div>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--green-800)', textTransform: 'uppercase', fontWeight: 700 }}>
-                    Official Estate Rate
-                  </span>
-                  <div style={{ fontSize: '1.85rem', fontWeight: 900, color: 'var(--green-900)', lineHeight: 1.1 }}>
-                    {formatCurrency(product.price_per_kg)} <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>/ 1 kg</span>
+              {/* Price Banner */}
+              {isPacket ? (
+                <div style={{
+                  padding: '0.95rem 1.1rem',
+                  backgroundColor: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  borderRadius: 'var(--radius-md)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.5rem'
+                }}>
+                  <div>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--green-800)', textTransform: 'uppercase', fontWeight: 700 }}>
+                      Pre-Packed {formatWeight(product.packet_weight_grams)} Pouch
+                    </span>
+                    <div style={{ fontSize: '1.85rem', fontWeight: 900, color: 'var(--green-900)', lineHeight: 1.1 }}>
+                      {formatCurrency(packetPrice)} <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>/ packet</span>
+                    </div>
+                  </div>
+
+                  <div style={{ textAlign: 'right', fontSize: '0.85rem', color: 'var(--earth-700)' }}>
+                    <div>
+                      Available Stock:{' '}
+                      <strong style={{ color: isOutOfStock ? 'var(--spice-red)' : 'var(--green-800)' }}>
+                        {availablePackets} {availablePackets === 1 ? 'packet' : 'packets'}
+                      </strong>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--green-800)', fontWeight: 600 }}>
+                      {isOutOfStock ? 'Currently out of stock' : `You can buy 1 to ${availablePackets} packets`}
+                    </div>
                   </div>
                 </div>
+              ) : (
+                <div style={{
+                  padding: '0.85rem 1rem',
+                  backgroundColor: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  borderRadius: 'var(--radius-md)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.5rem'
+                }}>
+                  <div>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--green-800)', textTransform: 'uppercase', fontWeight: 700 }}>
+                      Official Estate Rate
+                    </span>
+                    <div style={{ fontSize: '1.85rem', fontWeight: 900, color: 'var(--green-900)', lineHeight: 1.1 }}>
+                      {formatCurrency(product.price_per_kg)} <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>/ 1 kg</span>
+                    </div>
+                  </div>
 
-                <div style={{ textAlign: 'right', fontSize: '0.85rem', color: 'var(--earth-700)' }}>
-                  <div>Single-gram: <strong>₹{(product.price_per_kg / 1000).toFixed(2)} / g</strong></div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--green-800)', fontWeight: 600 }}>Automatic live calculation below</div>
+                  <div style={{ textAlign: 'right', fontSize: '0.85rem', color: 'var(--earth-700)' }}>
+                    <div>Single-gram: <strong>₹{(product.price_per_kg / 1000).toFixed(2)} / g</strong></div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--green-800)', fontWeight: 600 }}>Automatic live calculation below</div>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Description */}
               <div style={{ color: 'var(--text-muted)', lineHeight: 1.7, fontSize: '0.95rem' }}>
                 <p>{product.description}</p>
               </div>
 
-              {/* Interactive Quantity & Price Live Calculator */}
-              <QuantitySelector
-                stockGrams={product.stock_grams}
-                pricePerKg={product.price_per_kg}
-                initialGrams={selectedGrams}
-                onChange={(grams) => setSelectedGrams(grams)}
-                disabled={isOutOfStock}
-              />
+              {/* Packet Quantity Picker OR Custom Weight Selector */}
+              {isPacket ? (
+                isOutOfStock ? (
+                  <div className="alert alert-error" style={{ margin: '0.5rem 0' }}>
+                    <AlertCircle size={18} />
+                    <span>All {formatWeight(product.packet_weight_grams)} packets are currently sold out. Check back soon!</span>
+                  </div>
+                ) : (
+                  <div style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '1rem',
+                    backgroundColor: '#fbfbf9',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--radius-lg)',
+                    padding: '1.25rem'
+                  }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2" style={{ borderBottom: '1px solid var(--border)', paddingBottom: '0.75rem' }}>
+                      <div className="flex items-center gap-2">
+                        <Package size={20} color="var(--green-700)" />
+                        <span style={{ fontWeight: 700, color: 'var(--green-900)', fontSize: '0.95rem' }}>
+                          Select Number of {formatWeight(product.packet_weight_grams)} Packets
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--green-800)', backgroundColor: '#dcfce7', padding: '0.2rem 0.6rem', borderRadius: 'var(--radius-full)' }}>
+                        Max {availablePackets} available
+                      </span>
+                    </div>
+
+                    {/* Stepper & Quick Count Pills */}
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center" style={{ border: '1px solid var(--green-600)', borderRadius: 'var(--radius-md)', overflow: 'hidden', backgroundColor: '#fff' }}>
+                        <button
+                          type="button"
+                          onClick={() => handlePacketCountChange(selectedPackets - 1)}
+                          disabled={selectedPackets <= 1}
+                          className="btn btn-outline"
+                          style={{ border: 'none', borderRadius: 0, width: '44px', height: '44px', padding: 0 }}
+                          aria-label="Decrease packets"
+                        >
+                          <Minus size={16} />
+                        </button>
+                        <div style={{ minWidth: '110px', textAlign: 'center', fontWeight: 800, fontSize: '1.05rem', color: 'var(--green-900)', padding: '0 0.5rem' }}>
+                          {selectedPackets} {selectedPackets === 1 ? 'Packet' : 'Packets'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handlePacketCountChange(selectedPackets + 1)}
+                          disabled={selectedPackets >= availablePackets}
+                          className="btn btn-outline"
+                          style={{ border: 'none', borderRadius: 0, width: '44px', height: '44px', padding: 0 }}
+                          aria-label="Increase packets"
+                        >
+                          <Plus size={16} />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1">
+                        {[1, 2, 3, 5, 10]
+                          .filter((n) => n <= availablePackets)
+                          .map((count) => (
+                            <button
+                              key={count}
+                              type="button"
+                              onClick={() => handlePacketCountChange(count)}
+                              className={`preset-btn ${selectedPackets === count ? 'active' : ''}`}
+                              style={{ minWidth: '42px', padding: '0.35rem 0.65rem', fontWeight: 700 }}
+                            >
+                              {count}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+
+                    {/* Live Packet Total Summary */}
+                    <div style={{
+                      backgroundColor: 'var(--green-900)',
+                      color: '#fff',
+                      padding: '1rem 1.25rem',
+                      borderRadius: 'var(--radius-md)',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem'
+                    }}>
+                      <div>
+                        <div style={{ fontSize: '0.75rem', color: '#86efac', textTransform: 'uppercase', fontWeight: 700 }}>
+                          Total Weight & Breakdown
+                        </div>
+                        <div style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+                          {selectedPackets} × {formatWeight(product.packet_weight_grams)} = <strong>{formatWeight(selectedGrams)}</strong>
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '0.75rem', color: '#86efac', textTransform: 'uppercase', fontWeight: 700 }}>
+                          Total Price
+                        </div>
+                        <div style={{ fontSize: '1.6rem', fontWeight: 900, lineHeight: 1.1 }}>
+                          {formatCurrency(currentPrice)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )
+              ) : (
+                <QuantitySelector
+                  stockGrams={product.stock_grams}
+                  pricePerKg={product.price_per_kg}
+                  initialGrams={selectedGrams}
+                  onChange={(grams) => setSelectedGrams(grams)}
+                  disabled={isOutOfStock}
+                />
+              )}
 
               <div style={{ marginTop: '0.5rem' }}>
                 <button
@@ -208,14 +377,18 @@ export default function ProductDetailPage() {
                   <span>
                     {isOutOfStock
                       ? 'Sold Out'
-                      : `Add ${formatWeight(selectedGrams)} for ${formatCurrency(currentPrice)} to Cart`}
+                      : isPacket
+                        ? `Add ${selectedPackets} ${selectedPackets === 1 ? 'Packet' : 'Packets'} (${formatCurrency(currentPrice)}) to Cart`
+                        : `Add ${formatWeight(selectedGrams)} for ${formatCurrency(currentPrice)} to Cart`}
                   </span>
                 </button>
               </div>
 
               {/* Minimum & Handling notes */}
               <p style={{ fontSize: '0.8rem', color: 'var(--earth-500)' }}>
-                * Select from standard pack presets (100g, 250g, 500g, 1kg) or enter any custom weight. Fresh pepper parcels are dispatched directly from our Wayanad farm within 24 hours.
+                {isPacket
+                  ? `* Sold in fixed ${formatWeight(product.packet_weight_grams)} sealed farm packets (${availablePackets} available to buy). Dispatched within 24 hours.`
+                  : '* Select from standard pack presets (100g, 250g, 500g, 1kg) or enter any custom weight. Fresh pepper parcels are dispatched directly from our Wayanad farm within 24 hours.'}
               </p>
             </div>
           </div>

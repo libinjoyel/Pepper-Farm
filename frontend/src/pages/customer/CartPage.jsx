@@ -90,76 +90,89 @@ export default function CartPage() {
 
               {/* Items Table/List */}
               <div className="flex flex-col gap-2" style={{ marginTop: '0.5rem' }}>
-                {items.map((item) => (
-                  <div key={item.productId} className="cart-item-card">
-                    {/* Product Info & Thumbnail */}
-                    <div className="cart-item-details">
-                      <img
-                        src={getImageUrl(item.imageUrl)}
-                        alt={item.name}
-                        style={{ width: '56px', height: '56px', borderRadius: 'var(--radius-md)', objectFit: 'cover', flexShrink: 0 }}
-                        onError={(e) => {
-                          e.currentTarget.src = 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?auto=format&fit=crop&w=300&q=80';
-                        }}
-                      />
-                      <div className="cart-item-info">
-                        <h4>{item.name}</h4>
-                        <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)', display: 'block' }}>
-                          {item.variety} • Rate: {formatCurrency(item.pricePerKg)}/kg
-                        </span>
-                      </div>
-                    </div>
+                {items.map((item) => {
+                  const isPacket = item.sellingMode === 'PACKET' && item.packetWeightGrams > 0;
+                  const stepSize = isPacket ? item.packetWeightGrams : 50;
+                  const packetCount = isPacket ? Math.round(item.quantityGrams / item.packetWeightGrams) : 0;
+                  const unitPacketPrice = isPacket
+                    ? (item.packetPrice || Math.round(((item.pricePerKg * item.packetWeightGrams) / 1000) * 100) / 100)
+                    : 0;
 
-                    {/* Quantity Stepper, Subtotal & Actions */}
-                    <div className="cart-item-actions">
-                      <div className="flex items-center" style={{
-                        border: '1px solid var(--border)',
-                        borderRadius: 'var(--radius-md)',
-                        overflow: 'hidden'
-                      }}>
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          style={{ borderRadius: 0, border: 'none', width: '32px', height: '32px', padding: 0 }}
-                          onClick={() => updateQuantity(item.productId, item.quantityGrams - 50)}
-                          aria-label="Decrease quantity"
-                        >
-                          <Minus size={13} />
-                        </button>
-                        <div style={{ minWidth: '70px', textAlign: 'center', fontWeight: 700, fontSize: '0.85rem', color: 'var(--green-900)' }}>
-                          {formatWeight(item.quantityGrams)}
+                  return (
+                    <div key={item.productId} className="cart-item-card">
+                      {/* Product Info & Thumbnail */}
+                      <div className="cart-item-details">
+                        <img
+                          src={getImageUrl(item.imageUrl)}
+                          alt={item.name}
+                          style={{ width: '56px', height: '56px', borderRadius: 'var(--radius-md)', objectFit: 'cover', flexShrink: 0 }}
+                          onError={(e) => {
+                            e.currentTarget.src = 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?auto=format&fit=crop&w=300&q=80';
+                          }}
+                        />
+                        <div className="cart-item-info">
+                          <h4>{item.name}</h4>
+                          <span style={{ fontSize: '0.8rem', color: 'var(--earth-500)', display: 'block' }}>
+                            {isPacket
+                              ? `${item.variety} • ${formatWeight(item.packetWeightGrams)} Packet (${formatCurrency(unitPacketPrice)}/pkt)`
+                              : `${item.variety} • Rate: ${formatCurrency(item.pricePerKg)}/kg`}
+                          </span>
                         </div>
+                      </div>
+
+                      {/* Quantity Stepper, Subtotal & Actions */}
+                      <div className="cart-item-actions">
+                        <div className="flex items-center" style={{
+                          border: '1px solid var(--border)',
+                          borderRadius: 'var(--radius-md)',
+                          overflow: 'hidden'
+                        }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{ borderRadius: 0, border: 'none', width: '32px', height: '32px', padding: 0 }}
+                            onClick={() => updateQuantity(item.productId, item.quantityGrams - stepSize)}
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <div style={{ minWidth: isPacket ? '105px' : '70px', textAlign: 'center', fontWeight: 700, fontSize: '0.85rem', color: 'var(--green-900)', padding: '0 4px' }}>
+                            {isPacket
+                              ? `${packetCount} ${packetCount === 1 ? 'pkt' : 'pkts'} (${formatWeight(item.quantityGrams)})`
+                              : formatWeight(item.quantityGrams)}
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            style={{ borderRadius: 0, border: 'none', width: '32px', height: '32px', padding: 0 }}
+                            onClick={() => updateQuantity(item.productId, item.quantityGrams + stepSize)}
+                            disabled={item.quantityGrams + stepSize > item.stockGrams}
+                            aria-label="Increase quantity"
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
+
+                        <div style={{ textAlign: 'right', minWidth: '75px' }}>
+                          <span style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--green-900)' }}>
+                            {formatCurrency(item.subtotal)}
+                          </span>
+                        </div>
+
                         <button
                           type="button"
-                          className="btn btn-outline"
-                          style={{ borderRadius: 0, border: 'none', width: '32px', height: '32px', padding: 0 }}
-                          onClick={() => updateQuantity(item.productId, item.quantityGrams + 50)}
-                          disabled={item.quantityGrams >= item.stockGrams}
-                          aria-label="Increase quantity"
+                          onClick={() => removeFromCart(item.productId)}
+                          className="btn btn-outline btn-sm"
+                          style={{ color: 'var(--spice-red)', borderColor: '#fca5a5', padding: '0.4rem' }}
+                          title="Remove product"
+                          aria-label={`Remove ${item.name}`}
                         >
-                          <Plus size={13} />
+                          <Trash2 size={16} />
                         </button>
                       </div>
-
-                      <div style={{ textAlign: 'right', minWidth: '75px' }}>
-                        <span style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--green-900)' }}>
-                          {formatCurrency(item.subtotal)}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => removeFromCart(item.productId)}
-                        className="btn btn-outline btn-sm"
-                        style={{ color: 'var(--spice-red)', borderColor: '#fca5a5', padding: '0.4rem' }}
-                        title="Remove product"
-                        aria-label={`Remove ${item.name}`}
-                      >
-                        <Trash2 size={16} />
-                      </button>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Continue Shopping Link */}

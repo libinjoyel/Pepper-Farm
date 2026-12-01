@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Save, Upload, AlertCircle, CheckCircle2, Image as ImageIcon, Trash2, Calculator } from 'lucide-react';
+import { ArrowLeft, Save, Upload, AlertCircle, CheckCircle2, Image as ImageIcon, Trash2, Calculator, Package, Scale } from 'lucide-react';
 import api from '../../services/api.js';
-import { formatCurrency, calculatePrice, getImageUrl } from '../../utils/formatters.js';
+import { formatCurrency, formatWeight, calculatePrice, getImageUrl } from '../../utils/formatters.js';
 
 export default function AdminProductFormPage() {
   const { id } = useParams();
@@ -16,6 +16,10 @@ export default function AdminProductFormPage() {
     categoryId: '',
     variety: '',
     description: '',
+    sellingMode: 'CUSTOM_WEIGHT',
+    packetWeightGrams: '50',
+    packetPrice: '60',
+    stockPackets: '10',
     pricePerKg: '900',
     stockKg: '10',
     minOrderGrams: '100',
@@ -52,11 +56,20 @@ export default function AdminProductFormPage() {
           const prodRes = await api.get(`/products/${id}`);
           if (prodRes.success && prodRes.data?.product) {
             const p = prodRes.data.product;
+            const mode = p.selling_mode === 'PACKET' ? 'PACKET' : 'CUSTOM_WEIGHT';
+            const pktWeight = p.packet_weight_grams || 50;
+            const pktPrice = p.packet_price || calculatePrice(p.price_per_kg, pktWeight);
+            const pktStock = pktWeight > 0 ? Math.floor(p.stock_grams / pktWeight) : 0;
+
             setFormData({
               name: p.name,
               categoryId: p.category_id,
               variety: p.variety,
               description: p.description,
+              sellingMode: mode,
+              packetWeightGrams: pktWeight.toString(),
+              packetPrice: pktPrice.toString(),
+              stockPackets: pktStock.toString(),
               pricePerKg: p.price_per_kg.toString(),
               stockKg: (p.stock_grams / 1000).toString(),
               minOrderGrams: p.min_order_grams.toString(),
@@ -164,26 +177,69 @@ export default function AdminProductFormPage() {
       return;
     }
 
-    const price = parseFloat(formData.pricePerKg);
-    if (!price || price <= 0) {
-      setError('Please enter a valid positive price per kilogram.');
-      return;
-    }
+    const isPacketMode = formData.sellingMode === 'PACKET';
+    let payload;
 
-    setSubmitting(true);
-    try {
-      const payload = {
+    if (isPacketMode) {
+      const pktWeight = parseInt(formData.packetWeightGrams, 10);
+      const pktPrice = parseFloat(formData.packetPrice);
+      const pktCount = parseInt(formData.stockPackets, 10);
+
+      if (!pktWeight || pktWeight <= 0) {
+        setError('Please enter a valid packet weight in grams (e.g. 50).');
+        return;
+      }
+      if (!pktPrice || pktPrice <= 0) {
+        setError('Please enter a valid price per packet.');
+        return;
+      }
+      if (isNaN(pktCount) || pktCount < 0) {
+        setError('Please enter a valid number of packets in stock (0 or more).');
+        return;
+      }
+
+      const derivedPricePerKg = Math.round(((pktPrice / pktWeight) * 1000) * 100) / 100;
+      const totalStockGrams = pktWeight * pktCount;
+
+      payload = {
         name: formData.name.trim(),
         categoryId: formData.categoryId,
         variety: formData.variety.trim(),
         description: formData.description.trim(),
+        sellingMode: 'PACKET',
+        packetWeightGrams: pktWeight,
+        packetPrice: pktPrice,
+        pricePerKg: derivedPricePerKg,
+        stockGrams: totalStockGrams,
+        minOrderGrams: pktWeight,
+        imageUrl: formData.imageUrl.trim(),
+        isAvailable: formData.isAvailable
+      };
+    } else {
+      const price = parseFloat(formData.pricePerKg);
+      if (!price || price <= 0) {
+        setError('Please enter a valid positive price per kilogram.');
+        return;
+      }
+
+      payload = {
+        name: formData.name.trim(),
+        categoryId: formData.categoryId,
+        variety: formData.variety.trim(),
+        description: formData.description.trim(),
+        sellingMode: 'CUSTOM_WEIGHT',
+        packetWeightGrams: null,
+        packetPrice: null,
         pricePerKg: price,
         stockGrams: Math.round(parseFloat(formData.stockKg) * 1000),
         minOrderGrams: parseInt(formData.minOrderGrams, 10) || 100,
         imageUrl: formData.imageUrl.trim(),
         isAvailable: formData.isAvailable
       };
+    }
 
+    setSubmitting(true);
+    try {
       if (isEditing) {
         await api.put(`/admin/products/${id}`, payload);
       } else {
@@ -405,7 +461,7 @@ export default function AdminProductFormPage() {
             </select>
           </div>
 
-          {/* SECTION 3: RATE & AUTOMATIC GRAMS-TO-KG CALCULATOR PREVIEW */}
+          {/* SECTION 3: SELLING MODE, RATE & STOCK */}
           <div style={{
             border: '1px solid #bbf7d0',
             borderRadius: 'var(--radius-lg)',
@@ -413,158 +469,340 @@ export default function AdminProductFormPage() {
             backgroundColor: '#f0fdf4',
             margin: '1.5rem 0'
           }}>
-            <div className="flex items-center gap-2" style={{ marginBottom: '0.75rem' }}>
+            <div className="flex items-center gap-2" style={{ marginBottom: '0.5rem' }}>
               <Calculator size={22} color="var(--green-700)" />
               <h3 style={{ fontSize: '1.2rem', color: 'var(--green-900)' }}>
-                2. Rate per Kilogram & Automatic Price Calculator
+                2. Selling Format, Pricing & Stock
               </h3>
             </div>
             <p style={{ fontSize: '0.875rem', color: 'var(--earth-700)', marginBottom: '1.25rem' }}>
-              Post your rate for <strong>1 Kilogram</strong> (e.g. ₹900). The system will automatically calculate the exact amounts when customers ask for 250 grams, half kg (500g), or any custom weight!
+              Choose whether customers can customize their own grams/kg, or buy fixed pre-packed packets.
             </p>
 
-            <div className="grid grid-cols-1 grid-cols-2 gap-4">
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label" htmlFor="pricePerKg" style={{ fontWeight: 700, color: 'var(--green-900)' }}>
-                  Rate for 1 Kilogram (₹ / kg) *
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: '12px', top: '10px', fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-800)' }}>
-                    ₹
-                  </span>
-                  <input
-                    id="pricePerKg"
-                    name="pricePerKg"
-                    type="number"
-                    step="1"
-                    min="1"
-                    required
-                    className="form-input"
-                    placeholder="e.g. 900"
-                    value={formData.pricePerKg}
-                    onChange={handleChange}
-                    style={{ paddingLeft: '2rem', fontSize: '1.15rem', fontWeight: 700, color: 'var(--green-900)' }}
-                  />
+            {/* Selling Mode Selector Cards */}
+            <div className="grid grid-cols-1 grid-cols-2 gap-3" style={{ marginBottom: '1.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, sellingMode: 'CUSTOM_WEIGHT' }))}
+                style={{
+                  textAlign: 'left',
+                  padding: '1rem',
+                  borderRadius: 'var(--radius-md)',
+                  border: formData.sellingMode === 'CUSTOM_WEIGHT' ? '2px solid var(--green-800)' : '1px solid var(--border)',
+                  backgroundColor: formData.sellingMode === 'CUSTOM_WEIGHT' ? '#ffffff' : '#f8fafc',
+                  boxShadow: formData.sellingMode === 'CUSTOM_WEIGHT' ? '0 4px 12px rgba(27, 67, 50, 0.12)' : 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <div className="flex items-center gap-2" style={{ marginBottom: '0.35rem' }}>
+                  <Scale size={18} color={formData.sellingMode === 'CUSTOM_WEIGHT' ? 'var(--green-800)' : 'var(--earth-500)'} />
+                  <strong style={{ color: 'var(--green-900)', fontSize: '0.95rem' }}>Loose / Custom Weight (Per Kg)</strong>
                 </div>
-                <span style={{ fontSize: '0.8rem', color: 'var(--green-800)', marginTop: '4px', display: 'block' }}>
-                  = {formatCurrency(currentPricePerKg / 1000)} per single gram
-                </span>
-              </div>
+                <p style={{ fontSize: '0.78rem', color: 'var(--earth-600)', margin: 0, lineHeight: 1.4 }}>
+                  Post 1 kg rate & total kg stock. Customers can customize grams/kg (250g, 500g, 1kg, etc.).
+                </p>
+              </button>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label" htmlFor="stockKg">
-                  Available Harvest Stock (Kilograms) *
-                </label>
-                <input
-                  id="stockKg"
-                  name="stockKg"
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  required
-                  className="form-input"
-                  placeholder="e.g. 25"
-                  value={formData.stockKg}
-                  onChange={handleChange}
-                />
-                <span style={{ fontSize: '0.8rem', color: 'var(--earth-600)', marginTop: '4px', display: 'block' }}>
-                  = {(Math.round(Number(formData.stockKg) * 1000) || 0).toLocaleString()} base grams in stock
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, sellingMode: 'PACKET' }))}
+                style={{
+                  textAlign: 'left',
+                  padding: '1rem',
+                  borderRadius: 'var(--radius-md)',
+                  border: formData.sellingMode === 'PACKET' ? '2px solid var(--green-800)' : '1px solid var(--border)',
+                  backgroundColor: formData.sellingMode === 'PACKET' ? '#ffffff' : '#f8fafc',
+                  boxShadow: formData.sellingMode === 'PACKET' ? '0 4px 12px rgba(27, 67, 50, 0.12)' : 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <div className="flex items-center gap-2" style={{ marginBottom: '0.35rem' }}>
+                  <Package size={18} color={formData.sellingMode === 'PACKET' ? 'var(--green-800)' : 'var(--earth-500)'} />
+                  <strong style={{ color: 'var(--green-900)', fontSize: '0.95rem' }}>Pre-Packed Packets (Fixed Size)</strong>
+                </div>
+                <p style={{ fontSize: '0.78rem', color: 'var(--earth-600)', margin: 0, lineHeight: 1.4 }}>
+                  Post fixed packets (e.g., 50g pack, 10 packets in stock). Customers only pick packet count — no custom weight.
+                </p>
+              </button>
             </div>
 
-            {/* LIVE AUTOMATIC PRICE BREAKDOWN TABLE */}
-            <div style={{
-              marginTop: '1.5rem',
-              backgroundColor: '#fff',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid #86efac',
-              padding: '1.25rem'
-            }}>
-              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--green-900)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Live Customer Price Preview (Automatically Computed from ₹{currentPricePerKg || 0}/kg):
-              </span>
+            {formData.sellingMode === 'PACKET' ? (
+              <div>
+                <div className="grid grid-cols-1 grid-cols-3 gap-4">
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" htmlFor="packetWeightGrams" style={{ fontWeight: 700, color: 'var(--green-900)' }}>
+                      Packet Weight (Grams) *
+                    </label>
+                    <input
+                      id="packetWeightGrams"
+                      name="packetWeightGrams"
+                      type="number"
+                      step="1"
+                      min="1"
+                      required
+                      className="form-input"
+                      placeholder="e.g. 50"
+                      value={formData.packetWeightGrams}
+                      onChange={handleChange}
+                      style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}
+                    />
+                    <div className="flex flex-wrap gap-1" style={{ marginTop: '0.45rem' }}>
+                      {[50, 100, 250, 500].map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setFormData((prev) => ({ ...prev, packetWeightGrams: g.toString() }))}
+                          style={{
+                            border: '1px solid #86efac',
+                            backgroundColor: Number(formData.packetWeightGrams) === g ? 'var(--green-800)' : '#fff',
+                            color: Number(formData.packetWeightGrams) === g ? '#fff' : 'var(--green-900)',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            padding: '0.2rem 0.5rem',
+                            borderRadius: '4px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {g}g
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                gap: '0.75rem',
-                marginTop: '0.85rem'
-              }}>
-                <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-50)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)' }}>100 grams</div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}>
-                    {formatCurrency(calculatePrice(currentPricePerKg, 100))}
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" htmlFor="packetPrice" style={{ fontWeight: 700, color: 'var(--green-900)' }}>
+                      Price per Packet (₹) *
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <span style={{ position: 'absolute', left: '12px', top: '10px', fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-800)' }}>
+                        ₹
+                      </span>
+                      <input
+                        id="packetPrice"
+                        name="packetPrice"
+                        type="number"
+                        step="1"
+                        min="1"
+                        required
+                        className="form-input"
+                        placeholder="e.g. 60"
+                        value={formData.packetPrice}
+                        onChange={handleChange}
+                        style={{ paddingLeft: '2rem', fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}
+                      />
+                    </div>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--earth-600)', marginTop: '4px', display: 'block' }}>
+                      Price for one {formData.packetWeightGrams || 0}g packet
+                    </span>
+                  </div>
+
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" htmlFor="stockPackets" style={{ fontWeight: 700, color: 'var(--green-900)' }}>
+                      Packets in Stock *
+                    </label>
+                    <input
+                      id="stockPackets"
+                      name="stockPackets"
+                      type="number"
+                      step="1"
+                      min="0"
+                      required
+                      className="form-input"
+                      placeholder="e.g. 10"
+                      value={formData.stockPackets}
+                      onChange={handleChange}
+                      style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}
+                    />
+                    <span style={{ fontSize: '0.78rem', color: 'var(--earth-600)', marginTop: '4px', display: 'block' }}>
+                      = {formatWeight((parseInt(formData.packetWeightGrams, 10) || 0) * (parseInt(formData.stockPackets, 10) || 0))} total stock
+                    </span>
                   </div>
                 </div>
 
-                <div style={{ padding: '0.65rem', backgroundColor: '#dcfce7', borderRadius: 'var(--radius-md)', textAlign: 'center', border: '1px solid #86efac' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--earth-700)', fontWeight: 600 }}>250g (Quarter kg)</div>
-                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--green-900)' }}>
-                    {formatCurrency(calculatePrice(currentPricePerKg, 250))}
-                  </div>
-                </div>
-
-                <div style={{ padding: '0.65rem', backgroundColor: '#bbf7d0', borderRadius: 'var(--radius-md)', textAlign: 'center', border: '1px solid #4ade80' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--green-900)', fontWeight: 700 }}>500g (Half kg)</div>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--green-900)' }}>
-                    {formatCurrency(calculatePrice(currentPricePerKg, 500))}
-                  </div>
-                </div>
-
-                <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-50)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)' }}>750 grams</div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}>
-                    {formatCurrency(calculatePrice(currentPricePerKg, 750))}
-                  </div>
-                </div>
-
-                <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-100)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--green-900)', fontWeight: 700 }}>1 Kilogram</div>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--green-900)' }}>
-                    {formatCurrency(calculatePrice(currentPricePerKg, 1000))}
-                  </div>
-                </div>
-
-                <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-50)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)' }}>2 Kilograms</div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}>
-                    {formatCurrency(calculatePrice(currentPricePerKg, 2000))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick Admin Test Input */}
-              <div style={{
-                marginTop: '1rem',
-                paddingTop: '0.85rem',
-                borderTop: '1px dashed #bbf7d0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '0.5rem'
-              }}>
-                <span style={{ fontSize: '0.85rem', color: 'var(--earth-700)' }}>
-                  Test custom weight calculation:
-                </span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="10"
-                    step="10"
-                    value={testGrams}
-                    onChange={(e) => setTestGrams(Math.max(0, Number(e.target.value)))}
-                    className="form-input"
-                    style={{ width: '90px', padding: '0.35rem 0.5rem', minHeight: '36px', textAlign: 'center' }}
-                  />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>grams =</span>
-                  <span style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--green-800)' }}>
-                    {formatCurrency(calculatePrice(currentPricePerKg, testGrams))}
+                {/* Live Packet Customer Preview */}
+                <div style={{
+                  marginTop: '1.25rem',
+                  backgroundColor: '#fff',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid #86efac',
+                  padding: '1.15rem'
+                }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--green-900)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Customer Storefront Preview (No Custom Weight Option):
                   </span>
+                  <div style={{
+                    marginTop: '0.65rem',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '1rem',
+                    backgroundColor: 'var(--green-50)',
+                    padding: '0.85rem 1rem',
+                    borderRadius: 'var(--radius-md)'
+                  }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--green-900)' }}>
+                        {formatWeight(parseInt(formData.packetWeightGrams, 10) || 0)} Fixed Packet — {formatCurrency(parseFloat(formData.packetPrice) || 0)} / packet
+                      </div>
+                      <div style={{ fontSize: '0.825rem', color: 'var(--earth-700)', marginTop: '2px' }}>
+                        Customers can buy <strong>1 to {parseInt(formData.stockPackets, 10) || 0} packets</strong> ({parseInt(formData.stockPackets, 10) || 0} available in stock)
+                      </div>
+                    </div>
+                    <span className="badge badge-success">
+                      Fixed Pack Only
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div>
+                <div className="grid grid-cols-1 grid-cols-2 gap-4">
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" htmlFor="pricePerKg" style={{ fontWeight: 700, color: 'var(--green-900)' }}>
+                      Rate for 1 Kilogram (₹ / kg) *
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <span style={{ position: 'absolute', left: '12px', top: '10px', fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-800)' }}>
+                        ₹
+                      </span>
+                      <input
+                        id="pricePerKg"
+                        name="pricePerKg"
+                        type="number"
+                        step="1"
+                        min="1"
+                        required
+                        className="form-input"
+                        placeholder="e.g. 900"
+                        value={formData.pricePerKg}
+                        onChange={handleChange}
+                        style={{ paddingLeft: '2rem', fontSize: '1.15rem', fontWeight: 700, color: 'var(--green-900)' }}
+                      />
+                    </div>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--green-800)', marginTop: '4px', display: 'block' }}>
+                      = {formatCurrency(currentPricePerKg / 1000)} per single gram
+                    </span>
+                  </div>
+
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" htmlFor="stockKg">
+                      Available Harvest Stock (Kilograms) *
+                    </label>
+                    <input
+                      id="stockKg"
+                      name="stockKg"
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      required
+                      className="form-input"
+                      placeholder="e.g. 25"
+                      value={formData.stockKg}
+                      onChange={handleChange}
+                    />
+                    <span style={{ fontSize: '0.8rem', color: 'var(--earth-600)', marginTop: '4px', display: 'block' }}>
+                      = {(Math.round(Number(formData.stockKg) * 1000) || 0).toLocaleString()} base grams in stock
+                    </span>
+                  </div>
+                </div>
+
+                {/* LIVE AUTOMATIC PRICE BREAKDOWN TABLE */}
+                <div style={{
+                  marginTop: '1.5rem',
+                  backgroundColor: '#fff',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid #86efac',
+                  padding: '1.25rem'
+                }}>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--green-900)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Live Customer Price Preview (Automatically Computed from ₹{currentPricePerKg || 0}/kg):
+                  </span>
+
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                    gap: '0.75rem',
+                    marginTop: '0.85rem'
+                  }}>
+                    <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-50)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)' }}>100 grams</div>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}>
+                        {formatCurrency(calculatePrice(currentPricePerKg, 100))}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '0.65rem', backgroundColor: '#dcfce7', borderRadius: 'var(--radius-md)', textAlign: 'center', border: '1px solid #86efac' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--earth-700)', fontWeight: 600 }}>250g (Quarter kg)</div>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--green-900)' }}>
+                        {formatCurrency(calculatePrice(currentPricePerKg, 250))}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '0.65rem', backgroundColor: '#bbf7d0', borderRadius: 'var(--radius-md)', textAlign: 'center', border: '1px solid #4ade80' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--green-900)', fontWeight: 700 }}>500g (Half kg)</div>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--green-900)' }}>
+                        {formatCurrency(calculatePrice(currentPricePerKg, 500))}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-50)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)' }}>750 grams</div>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}>
+                        {formatCurrency(calculatePrice(currentPricePerKg, 750))}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-100)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--green-900)', fontWeight: 700 }}>1 Kilogram</div>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--green-900)' }}>
+                        {formatCurrency(calculatePrice(currentPricePerKg, 1000))}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '0.65rem', backgroundColor: 'var(--green-50)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--earth-600)' }}>2 Kilograms</div>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--green-900)' }}>
+                        {formatCurrency(calculatePrice(currentPricePerKg, 2000))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Admin Test Input */}
+                  <div style={{
+                    marginTop: '1rem',
+                    paddingTop: '0.85rem',
+                    borderTop: '1px dashed #bbf7d0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem'
+                  }}>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--earth-700)' }}>
+                      Test custom weight calculation:
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="10"
+                        step="10"
+                        value={testGrams}
+                        onChange={(e) => setTestGrams(Math.max(0, Number(e.target.value)))}
+                        className="form-input"
+                        style={{ width: '90px', padding: '0.35rem 0.5rem', minHeight: '36px', textAlign: 'center' }}
+                      />
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>grams =</span>
+                      <span style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--green-800)' }}>
+                        {formatCurrency(calculatePrice(currentPricePerKg, testGrams))}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="form-group">

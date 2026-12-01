@@ -286,14 +286,18 @@ export default function CheckoutPage() {
 
                 {/* Items preview list */}
                 <div className="flex flex-col gap-2" style={{ maxHeight: '200px', overflowY: 'auto', marginBottom: '1rem' }}>
-                  {items.map((i) => (
-                    <div key={i.productId} className="flex justify-between items-center" style={{ fontSize: '0.875rem' }}>
-                      <span style={{ color: 'var(--earth-800)', maxWidth: '170px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {i.name} ({formatWeight(i.quantityGrams)})
-                      </span>
-                      <span style={{ fontWeight: 600 }}>{formatCurrency(i.subtotal)}</span>
-                    </div>
-                  ))}
+                  {items.map((i) => {
+                    const isPacket = i.sellingMode === 'PACKET' && i.packetWeightGrams > 0;
+                    const pkts = isPacket ? Math.round(i.quantityGrams / i.packetWeightGrams) : 0;
+                    return (
+                      <div key={i.productId} className="flex justify-between items-center" style={{ fontSize: '0.875rem' }}>
+                        <span style={{ color: 'var(--earth-800)', maxWidth: '185px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {i.name} ({isPacket ? `${pkts} × ${formatWeight(i.packetWeightGrams)}` : formatWeight(i.quantityGrams)})
+                        </span>
+                        <span style={{ fontWeight: 600 }}>{formatCurrency(i.subtotal)}</span>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.9rem' }}>

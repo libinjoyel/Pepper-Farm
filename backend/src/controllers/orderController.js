@@ -25,7 +25,7 @@ export const createOrder = async (req, res, next) => {
 
       for (const item of items) {
         const product = await tx.get(
-          'SELECT id, name, price_per_kg, stock_grams, is_available, is_deleted FROM products WHERE id = ?',
+          'SELECT id, name, price_per_kg, stock_grams, selling_mode, packet_weight_grams, packet_price, is_available, is_deleted FROM products WHERE id = ?',
           [item.productId]
         );
 
@@ -37,11 +37,29 @@ export const createOrder = async (req, res, next) => {
           throw new Error(`Product "${product.name}" is currently marked unavailable.`);
         }
 
-        if (product.stock_grams < item.quantityGrams) {
-          const availableKg = (product.stock_grams / 1000).toFixed(2);
-          throw new Error(
-            `Insufficient stock for "${product.name}". Requested: ${(item.quantityGrams / 1000).toFixed(2)} kg, Available: ${availableKg} kg.`
-          );
+        const isPacket = product.selling_mode === 'PACKET' && product.packet_weight_grams > 0;
+
+        if (isPacket) {
+          if (item.quantityGrams < product.packet_weight_grams || item.quantityGrams % product.packet_weight_grams !== 0) {
+            throw new Error(`"${product.name}" is sold in fixed ${product.packet_weight_grams}g packets.`);
+          }
+          const requestedPackets = item.quantityGrams / product.packet_weight_grams;
+          const availablePackets = Math.floor(product.stock_grams / product.packet_weight_grams);
+          if (product.stock_grams < item.quantityGrams) {
+            throw new Error(
+              `Insufficient packets for "${product.name}". Requested: ${requestedPackets}, Available: ${availablePackets} packets.`
+            );
+          }
+        } else {
+          if (item.quantityGrams < 50) {
+            throw new Error(`Minimum order quantity for "${product.name}" is 50 grams.`);
+          }
+          if (product.stock_grams < item.quantityGrams) {
+            const availableKg = (product.stock_grams / 1000).toFixed(2);
+            throw new Error(
+              `Insufficient stock for "${product.name}". Requested: ${(item.quantityGrams / 1000).toFixed(2)} kg, Available: ${availableKg} kg.`
+            );
+          }
         }
 
         // Deduct inventory atomically
@@ -54,8 +72,14 @@ export const createOrder = async (req, res, next) => {
           throw new Error(`Stock changed while processing "${product.name}". Please review your cart and retry.`);
         }
 
-        // Exact subtotal calculation: (price_per_kg * quantity_grams) / 1000
-        const subtotal = Math.round(((product.price_per_kg * item.quantityGrams) / 1000) * 100) / 100;
+        // Exact subtotal calculation
+        let subtotal;
+        if (isPacket && product.packet_price) {
+          const packets = item.quantityGrams / product.packet_weight_grams;
+          subtotal = Math.round((product.packet_price * packets) * 100) / 100;
+        } else {
+          subtotal = Math.round(((product.price_per_kg * item.quantityGrams) / 1000) * 100) / 100;
+        }
         itemsTotal += subtotal;
 
         verifiedItems.push({
@@ -63,6 +87,8 @@ export const createOrder = async (req, res, next) => {
           nameSnapshot: product.name,
           priceSnapshot: product.price_per_kg,
           quantityGrams: item.quantityGrams,
+          sellingMode: product.selling_mode || 'CUSTOM_WEIGHT',
+          packetWeightGrams: product.packet_weight_grams || null,
           subtotal
         });
       }

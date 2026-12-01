@@ -23,23 +23,43 @@ export function CartProvider({ children }) {
     }
   }, [items]);
 
+  const computeSubtotal = (sellingMode, pricePerKg, packetWeightGrams, packetPrice, qtyGrams) => {
+    if (sellingMode === 'PACKET' && packetWeightGrams > 0 && packetPrice > 0) {
+      const pkts = qtyGrams / packetWeightGrams;
+      return Math.round((packetPrice * pkts) * 100) / 100;
+    }
+    return Math.round(((pricePerKg * qtyGrams) / 1000) * 100) / 100;
+  };
+
   const addToCart = (product, quantityGrams) => {
     setItems((prev) => {
       const existingIndex = prev.findIndex((i) => i.productId === product.id);
       const availableStock = product.stock_grams;
+      const sellingMode = product.selling_mode || 'CUSTOM_WEIGHT';
+      const packetWeightGrams = product.packet_weight_grams || null;
+      const packetPrice = product.packet_price || null;
 
       if (existingIndex > -1) {
         const currentQty = prev[existingIndex].quantityGrams;
-        const newQty = Math.min(currentQty + quantityGrams, availableStock);
+        let newQty = Math.min(currentQty + quantityGrams, availableStock);
+        if (sellingMode === 'PACKET' && packetWeightGrams > 0) {
+          newQty = Math.floor(newQty / packetWeightGrams) * packetWeightGrams;
+        }
         const updated = [...prev];
         updated[existingIndex] = {
           ...updated[existingIndex],
+          sellingMode,
+          packetWeightGrams,
+          packetPrice,
           quantityGrams: newQty,
-          subtotal: Math.round(((product.price_per_kg * newQty) / 1000) * 100) / 100
+          subtotal: computeSubtotal(sellingMode, product.price_per_kg, packetWeightGrams, packetPrice, newQty)
         };
         return updated;
       } else {
-        const safeQty = Math.min(quantityGrams, availableStock);
+        let safeQty = Math.min(quantityGrams, availableStock);
+        if (sellingMode === 'PACKET' && packetWeightGrams > 0) {
+          safeQty = Math.floor(safeQty / packetWeightGrams) * packetWeightGrams;
+        }
         return [
           ...prev,
           {
@@ -47,10 +67,13 @@ export function CartProvider({ children }) {
             name: product.name,
             variety: product.variety,
             pricePerKg: product.price_per_kg,
+            sellingMode,
+            packetWeightGrams,
+            packetPrice,
             imageUrl: product.image_url,
             stockGrams: product.stock_grams,
             quantityGrams: safeQty,
-            subtotal: Math.round(((product.price_per_kg * safeQty) / 1000) * 100) / 100
+            subtotal: computeSubtotal(sellingMode, product.price_per_kg, packetWeightGrams, packetPrice, safeQty)
           }
         ];
       }
@@ -66,11 +89,14 @@ export function CartProvider({ children }) {
     setItems((prev) =>
       prev.map((item) => {
         if (item.productId === productId) {
-          const safeQty = Math.min(newQuantityGrams, item.stockGrams);
+          let safeQty = Math.min(newQuantityGrams, item.stockGrams);
+          if (item.sellingMode === 'PACKET' && item.packetWeightGrams > 0) {
+            safeQty = Math.max(item.packetWeightGrams, Math.floor(safeQty / item.packetWeightGrams) * item.packetWeightGrams);
+          }
           return {
             ...item,
             quantityGrams: safeQty,
-            subtotal: Math.round(((item.pricePerKg * safeQty) / 1000) * 100) / 100
+            subtotal: computeSubtotal(item.sellingMode, item.pricePerKg, item.packetWeightGrams, item.packetPrice, safeQty)
           };
         }
         return item;
