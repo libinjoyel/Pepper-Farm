@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Edit3, Trash2, Check, X, AlertCircle } from 'lucide-react';
+import { Search, Edit3, Trash2, Check, X, AlertCircle, Package, Scale } from 'lucide-react';
 import api from '../../services/api.js';
 import { formatCurrency, formatWeight, getImageUrl, calculatePrice } from '../../utils/formatters.js';
 
@@ -9,6 +9,7 @@ export default function AdminProductsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [modeFilter, setModeFilter] = useState('ALL'); // 'ALL' | 'CUSTOM_WEIGHT' | 'PACKET'
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
 
   // Quick stock edit modal state
@@ -78,11 +79,17 @@ export default function AdminProductsPage() {
     }
   };
 
-  const filteredProducts = products.filter(
-    (p) =>
+  const filteredProducts = products.filter((p) => {
+    const matchesSearch =
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.variety.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+      p.variety.toLowerCase().includes(searchQuery.toLowerCase());
+    const prodMode = p.selling_mode === 'PACKET' ? 'PACKET' : 'CUSTOM_WEIGHT';
+    const matchesMode = modeFilter === 'ALL' || prodMode === modeFilter;
+    return matchesSearch && matchesMode;
+  });
+
+  const wholeStockCount = products.filter((p) => p.selling_mode !== 'PACKET').length;
+  const packetCount = products.filter((p) => p.selling_mode === 'PACKET').length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -91,14 +98,21 @@ export default function AdminProductsPage() {
         <div>
           <h1 style={{ color: 'var(--green-900)', fontSize: '1.75rem' }}>Pepper Product Inventory</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            Manage pricing, stock weights, varieties, and sales status.
+            Choose whether to post Whole Stock (custom weight per kg) or Pre-Packed Packets before adding a product.
           </p>
         </div>
 
-        <Link to="/admin/products/new" className="btn btn-primary" style={{ gap: '0.4rem' }}>
-          <Plus size={18} />
-          <span>Add New Pepper Product</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/admin/products/new?mode=custom" className="btn btn-outline" style={{ gap: '0.45rem', borderColor: 'var(--green-700)', color: 'var(--green-900)' }}>
+            <Scale size={17} />
+            <span>+ Add Whole Stock (Kg)</span>
+          </Link>
+
+          <Link to="/admin/products/new?mode=packet" className="btn btn-primary" style={{ gap: '0.45rem' }}>
+            <Package size={17} />
+            <span>+ Add Packet Product</span>
+          </Link>
+        </div>
       </div>
 
       {error && (
@@ -108,9 +122,9 @@ export default function AdminProductsPage() {
         </div>
       )}
 
-      {/* Search Input */}
-      <div className="card" style={{ padding: '1rem 1.25rem', backgroundColor: '#fff' }}>
-        <div style={{ position: 'relative', maxWidth: '400px' }}>
+      {/* Search & Mode Filter Bar */}
+      <div className="card flex flex-wrap items-center justify-between gap-4" style={{ padding: '1rem 1.25rem', backgroundColor: '#fff' }}>
+        <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '380px' }}>
           <Search size={18} style={{ position: 'absolute', left: '12px', top: '13px', color: 'var(--earth-400)' }} />
           <input
             type="text"
@@ -120,6 +134,30 @@ export default function AdminProductsPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ paddingLeft: '2.4rem' }}
           />
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setModeFilter('ALL')}
+            className={`preset-btn ${modeFilter === 'ALL' ? 'active' : ''}`}
+          >
+            All ({products.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setModeFilter('CUSTOM_WEIGHT')}
+            className={`preset-btn ${modeFilter === 'CUSTOM_WEIGHT' ? 'active' : ''}`}
+          >
+            Whole Stock ({wholeStockCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setModeFilter('PACKET')}
+            className={`preset-btn ${modeFilter === 'PACKET' ? 'active' : ''}`}
+          >
+            Packets ({packetCount})
+          </button>
         </div>
       </div>
 
@@ -131,7 +169,7 @@ export default function AdminProductsPage() {
               <tr>
                 <th>Product</th>
                 <th>Category</th>
-                <th>Price / Kg</th>
+                <th>Selling Format & Price</th>
                 <th>Current Stock</th>
                 <th>Status</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>

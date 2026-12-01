@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { ArrowLeft, Save, Upload, AlertCircle, CheckCircle2, Image as ImageIcon, Trash2, Calculator, Package, Scale } from 'lucide-react';
 import api from '../../services/api.js';
 import { formatCurrency, formatWeight, calculatePrice, getImageUrl } from '../../utils/formatters.js';
 
 export default function AdminProductFormPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const isEditing = Boolean(id);
   const fileInputRef = useRef(null);
+
+  const initialModeParam = searchParams.get('mode') === 'packet' ? 'PACKET' : 'CUSTOM_WEIGHT';
 
   const [categories, setCategories] = useState([]);
   const [formData, setFormData] = useState({
@@ -16,7 +19,7 @@ export default function AdminProductFormPage() {
     categoryId: '',
     variety: '',
     description: '',
-    sellingMode: 'CUSTOM_WEIGHT',
+    sellingMode: initialModeParam,
     packetWeightGrams: '50',
     packetPrice: '60',
     stockPackets: '10',
@@ -38,6 +41,13 @@ export default function AdminProductFormPage() {
 
   // Custom preview test weight for admin
   const [testGrams, setTestGrams] = useState(250);
+
+  useEffect(() => {
+    if (!isEditing) {
+      const modeParam = searchParams.get('mode') === 'packet' ? 'PACKET' : 'CUSTOM_WEIGHT';
+      setFormData((prev) => ({ ...prev, sellingMode: modeParam }));
+    }
+  }, [searchParams, isEditing]);
 
   useEffect(() => {
     async function loadData() {
@@ -274,11 +284,15 @@ export default function AdminProductFormPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
           <span style={{ fontSize: '1.5rem' }}>🌿</span>
           <h1 style={{ fontSize: '1.75rem', color: 'var(--green-900)' }}>
-            {isEditing ? 'Edit Pepper Product' : 'Add New Pepper Product'}
+            {isEditing
+              ? 'Edit Pepper Product'
+              : formData.sellingMode === 'PACKET'
+                ? 'Add Pre-Packed Packet Product'
+                : 'Add Whole Stock Pepper (Per Kg)'}
           </h1>
         </div>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.925rem', marginBottom: '2rem' }}>
-          Upload a real picture of the pepper from your device and configure the rate per kilogram. Customer amounts for grams to kg will be calculated automatically.
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.925rem', marginBottom: '1.75rem' }}>
+          First select whether you are posting Whole Stock (customizable grams/kg) or Pre-Packed Packets, then fill in your pepper details.
         </p>
 
         {error && (
@@ -296,7 +310,81 @@ export default function AdminProductFormPage() {
         )}
 
         <form onSubmit={handleSubmit}>
-          {/* SECTION 1: PEPPER PICTURE UPLOAD */}
+          {/* STEP 1 (AT VERY TOP): WHOLE STOCK VS PRE-PACKED PACKETS */}
+          <div style={{
+            border: '2px solid #86efac',
+            borderRadius: 'var(--radius-lg)',
+            padding: '1.35rem',
+            backgroundColor: '#f0fdf4',
+            marginBottom: '2rem'
+          }}>
+            <h3 style={{ fontSize: '1.1rem', color: 'var(--green-900)', marginBottom: '0.35rem', fontWeight: 700 }}>
+              1. Choose Product Selling Type (Before Posting) *
+            </h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--earth-700)', marginBottom: '1rem' }}>
+              Select how this pepper is stocked and sold to customers:
+            </p>
+
+            <div className="grid grid-cols-1 grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, sellingMode: 'CUSTOM_WEIGHT' }))}
+                style={{
+                  textAlign: 'left',
+                  padding: '1rem',
+                  borderRadius: 'var(--radius-md)',
+                  border: formData.sellingMode === 'CUSTOM_WEIGHT' ? '2px solid var(--green-800)' : '1px solid var(--border)',
+                  backgroundColor: formData.sellingMode === 'CUSTOM_WEIGHT' ? '#ffffff' : '#f8fafc',
+                  boxShadow: formData.sellingMode === 'CUSTOM_WEIGHT' ? '0 4px 12px rgba(27, 67, 50, 0.12)' : 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <div className="flex items-center justify-between" style={{ marginBottom: '0.35rem' }}>
+                  <div className="flex items-center gap-2">
+                    <Scale size={18} color={formData.sellingMode === 'CUSTOM_WEIGHT' ? 'var(--green-800)' : 'var(--earth-500)'} />
+                    <strong style={{ color: 'var(--green-900)', fontSize: '0.95rem' }}>Whole Stock (Per Kg • Customizable)</strong>
+                  </div>
+                  {formData.sellingMode === 'CUSTOM_WEIGHT' && (
+                    <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>Selected</span>
+                  )}
+                </div>
+                <p style={{ fontSize: '0.78rem', color: 'var(--earth-600)', margin: 0, lineHeight: 1.4 }}>
+                  Post total harvest weight (kg) and rate per 1 kg. Customers can customize grams/kg (250g, 500g, 1kg, etc.).
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, sellingMode: 'PACKET' }))}
+                style={{
+                  textAlign: 'left',
+                  padding: '1rem',
+                  borderRadius: 'var(--radius-md)',
+                  border: formData.sellingMode === 'PACKET' ? '2px solid var(--green-800)' : '1px solid var(--border)',
+                  backgroundColor: formData.sellingMode === 'PACKET' ? '#ffffff' : '#f8fafc',
+                  boxShadow: formData.sellingMode === 'PACKET' ? '0 4px 12px rgba(27, 67, 50, 0.12)' : 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <div className="flex items-center justify-between" style={{ marginBottom: '0.35rem' }}>
+                  <div className="flex items-center gap-2">
+                    <Package size={18} color={formData.sellingMode === 'PACKET' ? 'var(--green-800)' : 'var(--earth-500)'} />
+                    <strong style={{ color: 'var(--green-900)', fontSize: '0.95rem' }}>Pre-Packed Packets (Fixed Weight)</strong>
+                  </div>
+                  {formData.sellingMode === 'PACKET' && (
+                    <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>Selected</span>
+                  )}
+                </div>
+                <p style={{ fontSize: '0.78rem', color: 'var(--earth-600)', margin: 0, lineHeight: 1.4 }}>
+                  Post fixed packets (e.g., 50g pack, 10 packets in stock). Customers only choose how many packets to buy — no custom option.
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {/* SECTION 2: PEPPER PICTURE UPLOAD */}
           <div style={{
             border: '1px solid var(--border)',
             borderRadius: 'var(--radius-lg)',
@@ -306,7 +394,7 @@ export default function AdminProductFormPage() {
           }}>
             <h3 style={{ fontSize: '1.15rem', color: 'var(--green-900)', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <ImageIcon size={20} color="var(--green-700)" />
-              <span>1. Picture of the Pepper *</span>
+              <span>2. Picture of the Pepper *</span>
             </h3>
             <p style={{ fontSize: '0.875rem', color: 'var(--earth-600)', marginBottom: '1.25rem' }}>
               Upload an authentic photo of your pepper harvest directly from your device (phone or computer).
@@ -461,7 +549,7 @@ export default function AdminProductFormPage() {
             </select>
           </div>
 
-          {/* SECTION 3: SELLING MODE, RATE & STOCK */}
+          {/* SECTION 4: RATE & STOCK CONFIGURATION */}
           <div style={{
             border: '1px solid #bbf7d0',
             borderRadius: 'var(--radius-lg)',
@@ -469,64 +557,28 @@ export default function AdminProductFormPage() {
             backgroundColor: '#f0fdf4',
             margin: '1.5rem 0'
           }}>
-            <div className="flex items-center gap-2" style={{ marginBottom: '0.5rem' }}>
-              <Calculator size={22} color="var(--green-700)" />
-              <h3 style={{ fontSize: '1.2rem', color: 'var(--green-900)' }}>
-                2. Selling Format, Pricing & Stock
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2" style={{ marginBottom: '0.75rem' }}>
+              <div className="flex items-center gap-2">
+                {formData.sellingMode === 'PACKET' ? (
+                  <Package size={22} color="var(--green-700)" />
+                ) : (
+                  <Calculator size={22} color="var(--green-700)" />
+                )}
+                <h3 style={{ fontSize: '1.2rem', color: 'var(--green-900)' }}>
+                  {formData.sellingMode === 'PACKET'
+                    ? '3. Fixed Packet Size, Price & Packet Count'
+                    : '3. Whole Stock Rate per Kg & Total Kg'}
+                </h3>
+              </div>
+              <span className="badge badge-success">
+                {formData.sellingMode === 'PACKET' ? 'Pre-Packed Packets' : 'Whole Stock (Custom Weight)'}
+              </span>
             </div>
             <p style={{ fontSize: '0.875rem', color: 'var(--earth-700)', marginBottom: '1.25rem' }}>
-              Choose whether customers can customize their own grams/kg, or buy fixed pre-packed packets.
+              {formData.sellingMode === 'PACKET'
+                ? 'Set the exact gram weight of each packet, the price per packet, and how many packets you have in stock.'
+                : 'Post your rate for 1 Kilogram and your total harvest weight in kg. Customers can customize grams/kg automatically.'}
             </p>
-
-            {/* Selling Mode Selector Cards */}
-            <div className="grid grid-cols-1 grid-cols-2 gap-3" style={{ marginBottom: '1.5rem' }}>
-              <button
-                type="button"
-                onClick={() => setFormData((prev) => ({ ...prev, sellingMode: 'CUSTOM_WEIGHT' }))}
-                style={{
-                  textAlign: 'left',
-                  padding: '1rem',
-                  borderRadius: 'var(--radius-md)',
-                  border: formData.sellingMode === 'CUSTOM_WEIGHT' ? '2px solid var(--green-800)' : '1px solid var(--border)',
-                  backgroundColor: formData.sellingMode === 'CUSTOM_WEIGHT' ? '#ffffff' : '#f8fafc',
-                  boxShadow: formData.sellingMode === 'CUSTOM_WEIGHT' ? '0 4px 12px rgba(27, 67, 50, 0.12)' : 'none',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <div className="flex items-center gap-2" style={{ marginBottom: '0.35rem' }}>
-                  <Scale size={18} color={formData.sellingMode === 'CUSTOM_WEIGHT' ? 'var(--green-800)' : 'var(--earth-500)'} />
-                  <strong style={{ color: 'var(--green-900)', fontSize: '0.95rem' }}>Loose / Custom Weight (Per Kg)</strong>
-                </div>
-                <p style={{ fontSize: '0.78rem', color: 'var(--earth-600)', margin: 0, lineHeight: 1.4 }}>
-                  Post 1 kg rate & total kg stock. Customers can customize grams/kg (250g, 500g, 1kg, etc.).
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFormData((prev) => ({ ...prev, sellingMode: 'PACKET' }))}
-                style={{
-                  textAlign: 'left',
-                  padding: '1rem',
-                  borderRadius: 'var(--radius-md)',
-                  border: formData.sellingMode === 'PACKET' ? '2px solid var(--green-800)' : '1px solid var(--border)',
-                  backgroundColor: formData.sellingMode === 'PACKET' ? '#ffffff' : '#f8fafc',
-                  boxShadow: formData.sellingMode === 'PACKET' ? '0 4px 12px rgba(27, 67, 50, 0.12)' : 'none',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <div className="flex items-center gap-2" style={{ marginBottom: '0.35rem' }}>
-                  <Package size={18} color={formData.sellingMode === 'PACKET' ? 'var(--green-800)' : 'var(--earth-500)'} />
-                  <strong style={{ color: 'var(--green-900)', fontSize: '0.95rem' }}>Pre-Packed Packets (Fixed Size)</strong>
-                </div>
-                <p style={{ fontSize: '0.78rem', color: 'var(--earth-600)', margin: 0, lineHeight: 1.4 }}>
-                  Post fixed packets (e.g., 50g pack, 10 packets in stock). Customers only pick packet count — no custom weight.
-                </p>
-              </button>
-            </div>
 
             {formData.sellingMode === 'PACKET' ? (
               <div>
