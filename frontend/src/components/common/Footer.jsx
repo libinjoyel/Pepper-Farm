@@ -19,7 +19,18 @@ export default function Footer() {
           {/* Column 1: Farm Story */}
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
-              <span style={{ fontSize: '1.5rem' }}>🌿</span>
+              <img
+                src="/logo.jpg"
+                alt="Pepper Valley Farms Logo"
+                style={{
+                  width: '44px',
+                  height: '40px',
+                  borderRadius: '8px',
+                  objectFit: 'cover',
+                  backgroundColor: '#000',
+                  flexShrink: 0
+                }}
+              />
               <h3 style={{ color: '#fff', fontSize: '1.25rem', fontWeight: 700 }}>
                 {settings.farm_name || 'Pepper Farm'}
               </h3>

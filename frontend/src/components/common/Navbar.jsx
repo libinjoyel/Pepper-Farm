@@ -41,20 +41,18 @@ export default function Navbar() {
         <div className="container flex items-center justify-between" style={{ height: '72px' }}>
           {/* Brand Logo */}
           <Link to="/" className="flex items-center gap-2" style={{ textDecoration: 'none' }}>
-            <div style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '50%',
-              backgroundColor: 'var(--green-800)',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '1.25rem',
-              flexShrink: 0
-            }}>
-              🌿
-            </div>
+            <img
+              src="/logo.jpg"
+              alt="Pepper Valley Farms Logo"
+              style={{
+                width: '48px',
+                height: '44px',
+                borderRadius: '8px',
+                objectFit: 'cover',
+                backgroundColor: '#000',
+                flexShrink: 0
+              }}
+            />
             <div className="flex flex-col">
               <span style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--green-900)', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
                 Pepper Farm
@@ -200,19 +198,18 @@ export default function Navbar() {
             {/* Drawer Header */}
             <div className="mobile-drawer-header">
               <div className="flex items-center gap-2">
-                <div style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--green-800)',
-                  color: '#fff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '1rem'
-                }}>
-                  🌿
-                </div>
+                <img
+                  src="/logo.jpg"
+                  alt="Pepper Valley Farms Logo"
+                  style={{
+                    width: '38px',
+                    height: '34px',
+                    borderRadius: '6px',
+                    objectFit: 'cover',
+                    backgroundColor: '#000',
+                    flexShrink: 0
+                  }}
+                />
                 <div>
                   <h3 style={{ fontSize: '1.05rem', color: 'var(--green-900)', fontWeight: 700, lineHeight: 1.1 }}>
                     Pepper Farm

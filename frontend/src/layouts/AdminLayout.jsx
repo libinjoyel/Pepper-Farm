@@ -48,19 +48,18 @@ export default function AdminLayout() {
         {/* Brand Section */}
         <div className="flex items-center justify-between" style={{ paddingBottom: '1.25rem', borderBottom: '1px solid #1c4533', marginBottom: '1.25rem' }}>
           <div className="flex items-center gap-2">
-            <div style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              backgroundColor: 'var(--green-600)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '1.2rem',
-              flexShrink: 0
-            }}>
-              🌿
-            </div>
+            <img
+              src="/logo.jpg"
+              alt="Pepper Valley Farms Logo"
+              style={{
+                width: '40px',
+                height: '36px',
+                borderRadius: '8px',
+                objectFit: 'cover',
+                backgroundColor: '#000',
+                flexShrink: 0
+              }}
+            />
             <div>
               <h2 style={{ fontSize: '1.05rem', color: '#fff', fontWeight: 700, lineHeight: 1.1 }}>Pepper Farm</h2>
               <span style={{ fontSize: '0.72rem', color: 'var(--green-500)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
